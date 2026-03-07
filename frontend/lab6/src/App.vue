@@ -1,14 +1,18 @@
 <script setup>
 import { ref } from 'vue';
 
+const userName = ref(''); // New field for Name
 const mood = ref('');
 const responseMsg = ref('');
 const isLoading = ref(false);
 
 const submitMood = async () => {
-  if (!mood.value) return alert("Please enter how you feel first!");
+  if (!userName.value || !mood.value) {
+    return alert("Please enter both your name and how you feel!");
+  }
   
   isLoading.value = true;
+  // Make sure to set VITE_API_URL in Render Environment Variables
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
   
   try {
@@ -16,13 +20,17 @@ const submitMood = async () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
+          user_name: userName.value, // Sending name to backend
           user_mood: mood.value, 
-          ai_response: `AI says: That's interesting! Keep going.` 
+          ai_response: `AI says: Hey ${userName.value}, stay positive!` 
       })
     });
     const data = await res.json();
     responseMsg.value = data.message;
-    mood.value = ''; // Clear input after success
+    
+    // Clear fields after success
+    mood.value = '';
+    userName.value = ''; 
   } catch (error) {
     responseMsg.value = "Error connecting to server. Check your backend URL.";
   } finally {
@@ -35,17 +43,24 @@ const submitMood = async () => {
   <div class="container">
     <div class="mood-card">
       <div class="icon">✨</div>
-      <h1>How are you feeling?</h1>
-      <p class="subtitle">Share your mood and save it to the cloud.</p>
+      <h1>Daily Mood Tracker</h1>
+      <p class="subtitle">Tell us your name and how you feel today.</p>
 
       <div class="input-group">
         <input 
+          v-model="userName" 
+          placeholder="What's your name?" 
+          class="name-input"
+        />
+        
+        <input 
           v-model="mood" 
-          placeholder="I'm feeling productive..." 
+          placeholder="How are you feeling?" 
           @keyup.enter="submitMood"
         />
+
         <button @click="submitMood" :disabled="isLoading">
-          {{ isLoading ? 'Saving...' : 'Save to Aiven' }}
+          {{ isLoading ? 'Saving to Cloud...' : 'Save to Aiven' }}
         </button>
       </div>
 
@@ -76,7 +91,6 @@ body {
   justify-content: center;
 }
 
-/* Card Style */
 .mood-card {
   background: white;
   padding: 40px;
@@ -104,11 +118,10 @@ h1 {
   margin-bottom: 30px;
 }
 
-/* Input & Button */
 .input-group {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 15px; /* Added more space between inputs */
 }
 
 input {
@@ -124,6 +137,11 @@ input:focus {
   border-color: #667eea;
 }
 
+/* Subtle style difference for Name input */
+.name-input {
+  background-color: #f8f9fa;
+}
+
 button {
   padding: 15px;
   background: #667eea;
@@ -134,6 +152,7 @@ button {
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.2s, background 0.3s;
+  margin-top: 10px;
 }
 
 button:hover:not(:disabled) {
@@ -146,7 +165,6 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Response Message */
 .response {
   margin-top: 25px;
   padding: 12px;
@@ -156,7 +174,6 @@ button:disabled {
   font-weight: 500;
 }
 
-/* Animation */
 .fade-enter-active, .fade-leave-active {
   transition: opacity 0.5s;
 }
