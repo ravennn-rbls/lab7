@@ -1,33 +1,79 @@
+require('dotenv').config();
 const express = require('express');
 const mysql = require('mysql2');
 const cors = require('cors');
-require('dotenv').config();
+const morgan = require('morgan'); // Extra Credit: Logging
+const rateLimit = require('express-rate-limit'); // Extra Credit: Rate Limiting
 
 const app = express();
+const PORT = process.env.PORT || 5000;
+
+// --- MIDDLEWARE ---
 app.use(cors());
 app.use(express.json());
 
-// Connection setup gamit ang Environment Variable mula sa Render/Aiven
-const db = mysql.createConnection(process.env.DATABASE_URL);
+// 1. Extra Credit: Request Logging (Morgan)
+// This logs every request to your terminal automatically
+app.use(morgan('dev')); 
 
-// Test route para malaman kung working ang API
-app.get('/', (req, res) => {
-    res.send("Backend is running and ready for Lab 6!");
+// 2. Extra Credit: Rate Limiting
+// Prevents API abuse (e.g., spamming the Save button)
+const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // Limit each IP to 100 requests per window
+    message: "Too many requests from this IP, please try again after 15 minutes"
+});
+app.use(limiter);
+
+// --- DATABASE CONNECTION ---
+const db = mysql.createConnection({
+    host: process.env.DB_HOST || 'mysql-lab6-roblesraven38-765b.a.aivencloud.com',
+    user: process.env.DB_USER || 'avnadmin',
+    password: process.env.DB_PASSWORD || 'AVNS_3ma7Szl5JVg1sRIOPvC',
+    database: process.env.DB_NAME || 'defaultdb',
+    port: process.env.DB_PORT || 20844,
+    ssl: { rejectUnauthorized: false }
 });
 
-// Route para mag-save ng mood
-app.post('/api/moods',  async (req, res) => {
-    const { user_mood, ai_response } = req.body;
-    const query = 'INSERT INTO mood_entries (user_mood, ai_response) VALUES (?, ?)';
-    
-    db.query(query, [user_mood, ai_response], (err, result) => {
+db.connect((err) => {
+    if (err) {
+        console.error('❌ Aiven Connection Failed:', err.message);
+        return;
+    }
+    console.log('✅ Successfully connected to Aiven MySQL Cloud!');
+});
+
+// --- ROUTES ---
+
+// Part 4: Health Check Route
+app.get('/api/health', (req, res) => {
+    res.status(200).json({ status: 'OK', message: 'API is running and accessible' });
+});
+
+// Part 0.2: Mood Submission Route
+app.post('/api/moods', (req, res) => {
+    const { user_name, mood } = req.body;
+
+    // Observability: Backend Logging
+    console.log('--- New Mood Submission ---');
+    console.log('Incoming Data:', { user_name, mood });
+
+    const sql = 'INSERT INTO mood_log (user_name, mood) VALUES (?, ?)';
+    db.query(sql, [user_name, mood], (err, result) => {
         if (err) {
-            console.error(err);
-            return res.status(500).send(err);
+            console.error('❌ SQL Logic Error:', err.message);
+            return res.status(500).json({ error: err.message });
         }
-        res.send({ message: 'Mood saved to Aiven!', id: result.insertId });
+        
+        console.log('✅ Database Insert Successful:', result);
+        res.status(200).json({ 
+            message: `Success! Mood saved for ${user_name}.`,
+            id: result.insertId 
+        });
     });
 });
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+app.listen(PORT, () => {
+    console.log(`🚀 Server monitoring active at http://localhost:${PORT}`);
+    console.log('Ready for Lab 7 Extra Credit Tasks.');
+});
