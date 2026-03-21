@@ -2,36 +2,47 @@ require('dotenv').config();
 const express = require('express');
 const mysql = require('mysql2');
 const cors = require('cors');
-const morgan = require('morgan'); // Extra Credit: Logging
-const rateLimit = require('express-rate-limit'); // Extra Credit: Rate Limiting
+const morgan = require('morgan'); 
+const rateLimit = require('express-rate-limit');
+const helmet = require('helmet');
+const escape = require('escape-html');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 // --- MIDDLEWARE ---
-app.use(cors());
-app.use(express.json());
 
-// 1. Extra Credit: Request Logging (Morgan)
-// This logs every request to your terminal automatically
+// PART 5: Security Headers
+// ❌ BEFORE: Comment this out to show missing headers in Network Tab
+// ✅ AFTER: Keep this active for the secured screenshot
+app.use(helmet()); 
+
+// PART 3: CORS Testing
+// ❌ BEFORE (Vulnerable): Change origin to "*" to show successful fetch from google.com
+// ✅ AFTER (Secured): Use the line below to show the red CORS error in console
+app.use(cors({ origin: "http://localhost:5173" }));
+
+app.use(express.json());
 app.use(morgan('dev')); 
 
-// 2. Extra Credit: Rate Limiting
-// Prevents API abuse (e.g., spamming the Save button)
+// PART 6: Rate Limiting
 const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // Limit each IP to 100 requests per window
+    windowMs: 15 * 60 * 1000, 
+    max: 100, 
     message: "Too many requests from this IP, please try again after 15 minutes"
 });
 app.use(limiter);
 
 // --- DATABASE CONNECTION ---
+// PART 4: Environment Variables
+// ❌ BEFORE (Insecure): Use hardcoded strings here for your screenshot
+// ✅ AFTER (Secure): Use the process.env variables as shown below
 const db = mysql.createConnection({
-    host: process.env.DB_HOST || 'mysql-lab6-roblesraven38-765b.a.aivencloud.com',
-    user: process.env.DB_USER || 'avnadmin',
-    password: process.env.DB_PASSWORD || 'AVNS_3ma7Szl5JVg1sRIOPvC',
-    database: process.env.DB_NAME || 'defaultdb',
-    port: process.env.DB_PORT || 20844,
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD, // This must be in your .env file
+    database: process.env.DB_NAME,
+    port: process.env.DB_PORT,
     ssl: { rejectUnauthorized: false }
 });
 
@@ -43,37 +54,32 @@ db.connect((err) => {
     console.log('✅ Successfully connected to Aiven MySQL Cloud!');
 });
 
-// --- ROUTES ---
+// --- LAB 8 TESTING ROUTES ---
 
-// Part 4: Health Check Route
-app.get('/api/health', (req, res) => {
-    res.status(200).json({ status: 'OK', message: 'API is running and accessible' });
-});
-
-// Part 0.2: Mood Submission Route
-app.post('/api/moods', (req, res) => {
-    const { user_name, mood } = req.body;
-
-    // Observability: Backend Logging
-    console.log('--- New Mood Submission ---');
-    console.log('Incoming Data:', { user_name, mood });
-
-    const sql = 'INSERT INTO mood_log (user_name, mood) VALUES (?, ?)';
-    db.query(sql, [user_name, mood], (err, result) => {
-        if (err) {
-            console.error('❌ SQL Logic Error:', err.message);
-            return res.status(500).json({ error: err.message });
-        }
-        
-        console.log('✅ Database Insert Successful:', result);
-        res.status(200).json({ 
-            message: `Success! Mood saved for ${user_name}.`,
-            id: result.insertId 
-        });
+// PART 1: SQL Injection
+app.get('/api/search-users', (req, res) => {
+    const user = req.query.user;
+    // ✅ SECURE VERSION (Parameterized)
+    const sql = "SELECT * FROM users WHERE username = ?";
+    db.query(sql, [user], (err, results) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(results);
     });
 });
 
+// PART 2: XSS Testing
+app.get('/api/echo', (req, res) => {
+    const msg = req.query.msg;
+    // ✅ SECURE VERSION (Escaped)
+    const safeMsg = escape(msg); 
+    res.send(`<html><body><h1>Message:</h1><p>${safeMsg}</p></body></html>`);
+});
+
+// --- ORIGINAL ROUTES ---
+app.get('/api/health', (req, res) => {
+    res.status(200).json({ status: 'OK', message: 'API is running' });
+});
+
 app.listen(PORT, () => {
-    console.log(`🚀 Server monitoring active at http://localhost:${PORT}`);
-    console.log('Ready for Lab 7 Extra Credit Tasks.');
+    console.log(`🚀 Server active at http://localhost:${PORT}`);
 });
